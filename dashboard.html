@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Car OBD Health Diagnostics</title>
+<style>
+:root{--bg:#0e0f11;--p:#16181b;--l:#25282c;--t:#e9e7e2;--m:#8d9298;--a:#f2a900;--g:#58c27d;--r:#e5534b;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:14px/1.45 system-ui,"Segoe UI",Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--l);position:sticky;top:0;background:var(--bg);z-index:5}
+h1{font-size:16px;margin:0;letter-spacing:.05em}h1 b{color:var(--a)}
+.chip{padding:2px 10px;border:1px solid var(--l);border-radius:99px;color:var(--m);font-size:12px}.chip.on{color:var(--g);border-color:var(--g)}
+button,input{font:inherit;color:var(--t);background:var(--p);border:1px solid var(--l);border-radius:6px;padding:4px 12px}
+button{cursor:pointer}button.sel{border-color:var(--a);color:var(--a)}
+main{padding:18px 20px;display:grid;gap:16px;grid-template-columns:repeat(12,1fr)}
+section{background:var(--p);border:1px solid var(--l);border-radius:10px;padding:14px 16px;min-width:0}
+h2{margin:0 0 10px;font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--m)}
+.c12{grid-column:span 12}.c8{grid-column:span 8}.c6{grid-column:span 6}.c4{grid-column:span 4}
+@media(max-width:1000px){.c8,.c6,.c4{grid-column:span 12}}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.k{background:var(--bg);border:1px solid var(--l);border-radius:8px;padding:10px 12px}
+.k small{color:var(--m);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.k div.v{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums}.k i{font-style:normal;font-size:12px;color:var(--m);margin-left:4px}
+.bar{height:4px;background:var(--l);border-radius:2px;margin-top:6px;overflow:hidden}.bar u{display:block;height:100%;background:var(--a)}
+.trim{margin:8px 0}.trim .bar{position:relative;height:8px}.trim .bar:after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--m)}
+.trim .bar u{position:absolute;background:var(--t)}
+.f{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--l)}.f:first-child{border:0}
+.f em{font-style:normal;font-size:11px;font-weight:700;min-width:62px;text-align:center;border-radius:4px;padding:1px 6px;height:20px}
+.ok em{background:#58c27d22;color:var(--g)}.watch em{background:#f2a90022;color:var(--a)}.act em{background:#e5534b22;color:var(--r)}.info em{background:var(--l);color:var(--m)}
+.f span{color:var(--m)}.f b{color:var(--t)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:4px 8px;border-top:1px solid var(--l);text-align:left}th{color:var(--m);font-weight:500}
+td.n{font-variant-numeric:tabular-nums;color:var(--a)}td.p{color:var(--m);font-family:ui-monospace,Consolas,monospace}
+.scr{max-height:420px;overflow:auto}
+pre{margin:0;font:12px/1.5 ui-monospace,Consolas,monospace;color:#c9c7c1;white-space:pre-wrap;word-break:break-all;max-height:300px;overflow:auto}
+canvas{width:100%;height:150px;display:block}.big{font-size:34px;font-weight:600}.mut{color:var(--m)}
+</style></head><body>
+<header>
+  <h1>CAR <b>OBD</b> HEALTH DIAGNOSTICS</h1><span id="st" class="chip">connecting</span><span id="pr" class="chip"></span>
+  <span id="vin" class="chip"></span><span id="elm" class="chip"></span><span id="rt" class="chip"></span>
+  <span style="flex:1"></span><span class="mut">Fuel:</span>
+  <button id="fp" onclick="fuel('petrol')">Petrol</button><button id="fd" onclick="fuel('diesel')">Diesel</button><button id="fc" onclick="fuel('cng')">CNG</button>
+</header>
+<main>
+  <section class="c12"><h2>Live engine</h2><div class="g" id="gauges"></div></section>
+  <section class="c4"><h2>Consumption <span class="mut">(estimated)</span></h2>
+    <div class="big" id="inst">—</div><div class="mut" id="instu"></div>
+    <div style="margin-top:14px" class="g"><div class="k"><small>Trip avg</small><div class="v" id="avg">—</div></div>
+    <div class="k"><small>Distance</small><div class="v" id="km">0</div></div><div class="k"><small>Fuel used</small><div class="v" id="kg">0</div></div></div>
+    <button style="margin-top:12px" onclick="fetch('/api/reset')">Reset trip</button></section>
+  <section class="c8"><h2>Fuel trims <span class="mut">— closer to 0 is better; ±5% normal, beyond ±10% indicates a mixture or fuel-delivery issue</span></h2>
+    <div class="trim"><span class="mut">Short-term B1</span> <b id="s1"></b><div class="bar"><u id="s1b"></u></div></div>
+    <div class="trim"><span class="mut">Long-term B1</span> <b id="l1"></b><div class="bar"><u id="l1b"></u></div></div>
+    <div id="b2" style="display:none">
+      <div class="trim"><span class="mut">Short-term B2</span> <b id="s2"></b><div class="bar"><u id="s2b"></u></div></div>
+      <div class="trim"><span class="mut">Long-term B2</span> <b id="l2"></b><div class="bar"><u id="l2b"></u></div></div>
+    </div>
+    <canvas id="cv"></canvas><span class="mut">Last ~2 min, warm engine only: amber = short-term B1, white = long-term B1 (scale ±25%)</span></section>
+  <section class="c6"><h2>Car OBD health diagnostics <span class="mut">(live rules)</span></h2><div id="chk"></div></section>
+  <section class="c6"><h2>Trouble codes</h2><div id="dtc"></div></section>
+  <section class="c12"><h2>Every PID the ECU supports <input id="flt" placeholder="filter..." style="float:right;padding:2px 10px"></h2>
+    <div class="scr"><table><thead><tr><th>PID</th><th>Name</th><th>Description</th><th>Value</th></tr></thead><tbody id="tb"></tbody></table></div></section>
+  <section class="c12"><h2>Raw adapter traffic <span class="mut">(every write/read between this PC and the ELM327)</span></h2>
+    <pre id="raw"></pre>
+    <div style="margin-top:8px"><input id="cmd" placeholder="read-only request, e.g. 010C  0902  0A  22F190" style="width:340px">
+    <button onclick="send()">Send</button> <span class="mut">services 01 02 03 07 09 0A 22 only</span></div><pre id="out" style="margin-top:8px"></pre></section>
+</main>
+<script>
+const $=s=>document.querySelector(s),V=n=>S.values&&S.values[n]?S.values[n].v:undefined;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S={values:{}},H={s:[],l:[]},Q='';
+const G=[['RPM','RPM',0,'rpm',7000],['SPEED','Speed',0,'km/h',200],['COOLANT_TEMP','Coolant',0,'°C',120],['OIL_TEMP','Oil temp',0,'°C',140],
+['ENGINE_LOAD','Load',0,'%',100],['THROTTLE_POS','Throttle',0,'%',100],['INTAKE_PRESSURE','MAP',0,'kPa',250],['INTAKE_TEMP','Intake air',0,'°C',80],
+['TIMING_ADVANCE','Timing',1,'°',50],['CONTROL_MODULE_VOLTAGE','ECU volts',1,'V',16],['MAF','MAF',1,'g/s',100],['FUEL_RATE','Fuel rate',2,'L/h',20],
+['FUEL_RAIL_PRESSURE_DIRECT','Rail press',0,'kPa',200000],['COMMANDED_EQUIV_RATIO','Equiv ratio',2,'λ⁻¹',2],['BAROMETRIC_PRESSURE','Baro',0,'kPa',110],['FUEL_LEVEL','Fuel level',0,'%',100]];
+const fm=d=>{const v=d.v;if(typeof v==='number')return(Math.round(v*100)/100)+(d.u?' '+d.u:'');if(v==null)return'—';return typeof v==='object'?JSON.stringify(v):String(v)};
+const mean=a=>a.length?a.reduce((x,y)=>x+y)/a.length:null,f1=x=>x==null?'—':(x>0?'+':'')+x.toFixed(1)+'%';
+function fuel(m){fetch('/api/fuel?m='+m)}
+async function send(){const r=await(await fetch('/api/send?cmd='+encodeURIComponent($('#cmd').value))).json();$('#out').textContent=JSON.stringify(r,null,1)}
+$('#flt').oninput=e=>{Q=e.target.value.toLowerCase();table()};
+function trim(id,v){$('#'+id).textContent=f1(v);const u=$('#'+id+'b');if(v==null){u.style.width='0%';return}const w=Math.min(Math.abs(v),25)/25*50;u.style.width=w+'%';u.style.left=v<0?(50-w)+'%':'50%';u.style.background=Math.abs(v)>10?'var(--r)':Math.abs(v)>5?'var(--a)':'var(--g)'}
+function gauges(){$('#gauges').innerHTML=G.filter(g=>V(g[0])!==undefined).map(g=>{const v=V(g[0]);return`<div class="k"><small>${g[1]}</small><div class="v">${typeof v==='number'?v.toFixed(g[2]):esc(v)}<i>${g[3]}</i></div><div class="bar"><u style="width:${Math.max(0,Math.min(100,v/g[4]*100))}%"></u></div></div>`}).join('')||'<span class="mut">Waiting for data from the ECU…</span>'}
+function checks(){const o=[],add=(c,t,m)=>o.push(`<div class="f ${c}"><em>${{ok:'OK',watch:'WATCH',act:'ACT',info:'INFO'}[c]}</em><div><b>${t}</b><br><span>${m}</span></div></div>`);
+ const ct=V('COOLANT_TEMP'),warm=ct>=80,rpm=V('RPM')||0,sp=V('SPEED')||0,lt=mean(H.l),st=mean(H.s);
+ if(ct===undefined&&!rpm){$('#chk').innerHTML='<span class="mut">Waiting for data…</span>';return}
+ if(ct!==undefined&&ct>105)add('act','Coolant temperature high ('+ct.toFixed(0)+' °C)','Risk of overheating. Check coolant level, radiator fan operation, thermostat, and leaks.');
+ else if(!warm)add('info','Engine not fully warm ('+(ct??'?')+' °C)','Judge fuel trims only above ~80 °C. Cold engines run rich/open-loop until warm.');
+ if(lt!=null&&H.l.length>20){const a=Math.abs(lt);
+  if(a>10)add('act','Long-term trim '+f1(lt),lt>0?'ECU keeps adding fuel = mixture too lean. Suspect: vacuum/intake air leak, weak fuel pressure/pump, dirty injectors, faulty MAF/MAP (or clogged filter / lean map on CNG).':'ECU keeps removing fuel = mixture too rich. Suspect: leaking injector, high fuel pressure, faulty O2/MAF sensor, or stuck purge valve.');
+  else if(a>5)add('watch','Long-term trim '+f1(lt),'Slightly off. Monitor over a drive cycle and check air filter, spark plugs, or fuel trim trend.');
+  else add('ok','Long-term trim '+f1(lt),'Fuel mixture is well matched to the engine.')}
+ if(st!=null&&H.s.length>20){const r=Math.max(...H.s)-Math.min(...H.s);r>25?add('watch','Short-term trim swinging '+r.toFixed(0)+' points','Mixture hunting: check O2 sensor, vacuum leaks, fuel pressure stability, or ignition/injector connectors.'):add('ok','Short-term trim stable','Swing of '+r.toFixed(0)+' points over the last 2 min.')}
+ if(/open loop/i.test(JSON.stringify(V('FUEL_STATUS')||''))&&warm)add('watch','ECU is in open loop while warm','It is ignoring the O2 sensor; fuel is not being trimmed. Check the O2 sensor and for stored codes.');
+ const mp=V('INTAKE_PRESSURE');if(warm&&sp==0&&rpm>500&&rpm<1200&&mp>45)add('watch','Idle MAP '+mp+' kPa is high','Usually ~28–42 kPa at warm idle on naturally aspirated engines. Look for vacuum leaks, PCV hoses, or throttle air leaks.');
+ if(warm&&sp==0&&rpm>1000)add('watch','Warm idle '+rpm.toFixed(0)+' rpm is high','Burns extra fuel at idle. Check throttle body cleanliness, idle air control, or vacuum leaks.');
+ const cv=V('CONTROL_MODULE_VOLTAGE');if(cv!==undefined&&rpm>500)cv<12.5?add('watch','Charging voltage '+cv.toFixed(1)+' V','Low while running. Check 12V battery health, terminals/grounds, and alternator charging.'):add('ok','Charging voltage '+cv.toFixed(1)+' V','Normal.');
+ if(S.dtc&&S.dtc.length)add('act',S.dtc.length+' stored trouble code(s)','Fix stored codes first; active DTCs can force open-loop fuelling or limp mode.');
+ if(S.pending&&S.pending.length)add('watch',S.pending.length+' pending trouble code(s)','Intermittent or developing fault detected by the ECU.');
+ $('#chk').innerHTML=o.join('')||'<span class="mut">No findings yet.</span>'}
+function table(){const rows=(S.supported||[]).filter(r=>(r.join(' ')).toLowerCase().includes(Q));
+ $('#tb').innerHTML=rows.map(r=>{const d=S.values[r[0]];return`<tr><td class="p">${esc(r[2])}</td><td>${esc(r[0])}</td><td class="mut">${esc(r[1])}</td><td class="n">${d?esc(fm(d)):'—'}</td></tr>`}).join('')}
+function codes(){const l=(t,a)=>`<div class="mut" style="margin:6px 0 2px">${t}</div>`+(a&&a.length?a.map(c=>`<div class="f act"><em>${esc(c[0])}</em><span>${esc(c[1]||'')}</span></div>`).join(''):'<div class="f ok"><em>NONE</em><span>—</span></div>');
+ const fz=Object.entries(S.freeze||{}).map(([k,d])=>`${esc(k)}: ${esc(fm(d))}`).join(' · ');
+ $('#dtc').innerHTML=l('Stored (mode 03)',S.dtc)+l('Pending (mode 07)',S.pending)+(fz?`<div class="mut" style="margin-top:8px">Freeze frame: ${fz}</div>`:'')}
+function draw(){const c=$('#cv'),x=c.getContext('2d'),d=devicePixelRatio,w=c.width=c.clientWidth*d,h=c.height=150*d;x.strokeStyle='#25282c';x.lineWidth=d;
+ [.25,.5,.75].forEach(f=>{x.beginPath();x.moveTo(0,h*f);x.lineTo(w,h*f);x.stroke()});
+ [[H.s,'#f2a900'],[H.l,'#e9e7e2']].forEach(([a,col])=>{x.strokeStyle=col;x.lineWidth=2*d;x.beginPath();a.forEach((v,i)=>{const px=i/119*w,py=Math.max(2,Math.min(h-2,h/2-v/25*h/2));i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()})}
+function render(){
+ const ok=/Car/i.test(S.status||'');$('#st').textContent=S.err?S.err:(S.status||'');$('#st').className='chip'+(ok?' on':'');
+ $('#pr').textContent=S.protocol?S.port+' · '+S.protocol:'';$('#vin').textContent=S.vin?'VIN '+S.vin:'';$('#elm').textContent=S.elm?String(S.elm)+(S.volt?' · '+fm(S.volt):''):'';$('#rt').textContent=S.rate?S.rate+' PID/s':'';
+ const m=S.fuel||'petrol';$('#fp').className=m=='petrol'?'sel':'';$('#fd').className=m=='diesel'?'sel':'';$('#fc').className=m=='cng'?'sel':'';
+ const dens={petrol:0.745,diesel:0.835,cng:1}[m]||0.745,u=m=='cng'?'km/kg':'km/L',fu=m=='cng'?'kg/h':'L/h',T=S.trip||{km:0,kg:0};
+ $('#inst').textContent=S.inst&&S.inst.kmkg?(S.inst.kmkg*dens).toFixed(1)+' '+u:'—';
+ $('#instu').textContent=S.inst?'Flow '+(S.inst.gs*3.6/dens).toFixed(2)+' '+fu:'';
+ $('#avg').textContent=T.kg>0.003?(T.km/T.kg*dens).toFixed(1)+' '+u:'—';$('#km').textContent=T.km.toFixed(2)+' km';$('#kg').textContent=m=='cng'?T.kg.toFixed(3)+' kg':(T.kg/dens).toFixed(3)+' L';
+ const s=V('SHORT_FUEL_TRIM_1'),l=V('LONG_FUEL_TRIM_1');trim('s1',s);trim('l1',l);
+ const s2=V('SHORT_FUEL_TRIM_2'),l2=V('LONG_FUEL_TRIM_2');
+ if(typeof s2=='number'||typeof l2=='number'){$('#b2').style.display='block';trim('s2',s2);trim('l2',l2)}else{$('#b2').style.display='none'}
+ if(V('COOLANT_TEMP')>=75&&(V('RPM')||0)>400){if(typeof s=='number')H.s.push(s);if(typeof l=='number')H.l.push(l);H.s=H.s.slice(-120);H.l=H.l.slice(-120)}
+ gauges();checks();codes();draw();
+ if(!$('#flt').matches(':focus')||true)table();
+ const r=$('#raw'),at=r.scrollTop+r.clientHeight>=r.scrollHeight-20;r.textContent=(S.raw||[]).map(e=>new Date(e[0]*1000).toLocaleTimeString()+'  '+e[1]).join('\n');if(at)r.scrollTop=r.scrollHeight}
+async function tick(){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),2500);try{const res=await fetch('/api/state',{cache:'no-store',signal:ac.signal});if(!res.ok)throw new Error(res.status);S=await res.json();try{render()}catch(re){console.error(re)}}catch(e){$('#st').textContent='server offline: restart car_obd_diagnostics.py';$('#st').className='chip'}finally{clearTimeout(tm);setTimeout(tick,600)}}tick();
+</script></body></html>
